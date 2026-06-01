@@ -2,55 +2,86 @@
 <html lang="ms">
 <head>
   <meta charset="UTF-8">
-  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0, viewport-fit=cover">
   <title>Super Bahasa Bros · UASA Edition</title>
   <style>
+    /* ═══ BASE RESET ═══ */
     *, *::before, *::after { margin:0; padding:0; box-sizing:border-box; }
     body {
       background:#0d0820; display:flex; flex-direction:column;
-      align-items:center; justify-content:center;
-      min-height:100vh; font-family:'Courier New',monospace;
-      overflow:hidden; user-select:none;
+      align-items:center; justify-content:flex-start;
+      min-height:100dvh; font-family:'Courier New',monospace;
+      overflow:hidden; user-select:none; -webkit-user-select:none;
+      padding-top:max(6px, env(safe-area-inset-top));
     }
+
+    /* ═══ GAME CONTAINER ═══ */
+    #game-container {
+      display:flex; flex-direction:column; align-items:stretch;
+      width:100%; max-width:800px;
+    }
+
+    /* ═══ HUD ═══ */
     #hud {
-      width:800px; display:flex; justify-content:space-between; align-items:center;
-      padding:5px 16px; background:#060415; border:2.5px solid #ffd700;
+      width:100%; display:flex; justify-content:space-between; align-items:center;
+      padding:5px 12px; background:#060415; border:2.5px solid #ffd700;
       border-bottom:none; border-radius:10px 10px 0 0;
-      color:#ffd700; font-size:14px; font-weight:bold; flex-shrink:0; letter-spacing:.5px;
+      color:#ffd700; font-size:clamp(10px,3.5vw,14px); font-weight:bold;
+      flex-shrink:0; letter-spacing:.5px;
     }
-    #hud-center { font-size:11px; color:#9a8fc0; text-align:center; flex:1; letter-spacing:1px; text-transform:uppercase; }
+    #hud-center {
+      font-size:clamp(8px,2.2vw,11px); color:#9a8fc0; text-align:center;
+      flex:1; letter-spacing:1px; text-transform:uppercase; padding:0 4px;
+    }
+
+    /* ═══ CANVAS WRAP ═══ */
     #canvas-wrap {
-      position:relative; width:800px; height:420px;
+      position:relative; width:100%;
+      aspect-ratio: 800 / 420;
       overflow:hidden; border:2.5px solid #ffd700; border-radius:0 0 8px 8px;
+      touch-action:none;
     }
-    canvas { display:block; position:absolute; top:0; left:0; }
+    canvas {
+      display:block; width:100%; height:100%;
+      image-rendering:pixelated; image-rendering:crisp-edges;
+    }
 
-    /* ── 开始遮罩 ── */
+    /* ═══ START OVERLAY (full-screen fixed) ═══ */
     #start-overlay {
-      position:absolute; inset:0; display:flex; flex-direction:column;
+      position:fixed; inset:0; display:flex; flex-direction:column;
       align-items:center; justify-content:center;
-      background:rgba(6,4,21,.93); z-index:10; pointer-events:all; padding:10px 0;
+      background:rgba(6,4,21,.95); z-index:100; pointer-events:all;
+      padding:10px 12px; overflow-y:auto;
     }
-    #start-overlay h1 { color:#ffd700; font-size:1.65rem; text-shadow:0 0 20px #ffd70099; margin-bottom:2px; }
-    #start-overlay .sub { color:#a090d0; font-size:10px; margin-bottom:8px; letter-spacing:2px; text-transform:uppercase; }
+    #start-overlay h1 {
+      color:#ffd700; font-size:clamp(1.1rem,5vw,1.65rem);
+      text-shadow:0 0 20px #ffd70099; margin-bottom:2px;
+    }
+    #start-overlay .sub {
+      color:#a090d0; font-size:clamp(8px,2.5vw,10px);
+      margin-bottom:8px; letter-spacing:2px; text-transform:uppercase;
+    }
 
-    .stat-row { display:flex; gap:16px; margin-bottom:9px; }
+    .stat-row { display:flex; gap:10px; margin-bottom:9px; flex-wrap:wrap; justify-content:center; }
     .stat-chip {
       background:#0d0625; border:1.5px solid #ffd70055; border-radius:8px;
-      padding:3px 12px; font-size:12px; color:#ffd700; letter-spacing:.5px;
+      padding:3px 10px; font-size:clamp(10px,2.8vw,12px); color:#ffd700; letter-spacing:.5px;
     }
     .stat-chip span { color:#fff; }
 
     #shop-panel {
       background:#07031a; border:2px solid #ffd700; border-radius:12px;
-      padding:9px 13px; width:400px; margin-bottom:9px;
+      padding:9px 13px; width:min(400px,calc(100vw - 24px)); margin-bottom:9px;
     }
-    .shop-header { display:flex; justify-content:space-between; align-items:center; margin-bottom:7px; }
+    .shop-header {
+      display:flex; justify-content:space-between; align-items:center;
+      margin-bottom:7px; flex-wrap:wrap; gap:6px;
+    }
     .shop-title-text { color:#ffd700; font-size:10px; letter-spacing:2px; text-transform:uppercase; }
     .shop-balance { color:#2ecc71; font-size:11px; font-weight:bold; }
-    .shop-items { display:flex; gap:8px; }
+    .shop-items { display:flex; gap:8px; flex-wrap:wrap; }
     .shop-item {
-      flex:1; background:#1a0e40; border:2px solid #4a3080; border-radius:10px;
+      flex:1; min-width:130px; background:#1a0e40; border:2px solid #4a3080; border-radius:10px;
       padding:8px 10px; text-align:center; transition:border-color .15s;
     }
     .shop-item.purchased { border-color:#27ae60; background:#0d2e18; }
@@ -62,18 +93,22 @@
       border:none; border-radius:14px; padding:5px 0;
       font-size:10px; font-family:'Courier New',monospace; font-weight:bold;
       cursor:pointer; transition:transform .12s, opacity .12s; width:100%;
+      touch-action:manipulation;
     }
     .shop-btn:hover:not(:disabled) { transform:scale(1.06); }
     .shop-btn:disabled { opacity:.4; cursor:not-allowed; transform:none; }
     .shop-btn.bought { background:linear-gradient(135deg,#0b3a1c,#27ae60); color:#c8ffd8; cursor:default; }
 
-    #start-overlay .keys { color:#ccc; font-size:11px; line-height:1.85; text-align:center; margin-bottom:7px; }
+    #start-overlay .keys {
+      color:#ccc; font-size:clamp(10px,2.8vw,11px); line-height:1.85; text-align:center; margin-bottom:7px;
+    }
     #start-overlay .keys b { color:#ffd700; }
-    #start-overlay .press { color:#fff; font-size:12px; animation:blink 1.1s ease-in-out infinite; }
+    .keys-mobile { display:none; }
+    #start-overlay .press { color:#fff; font-size:clamp(11px,3vw,12px); animation:blink 1.1s ease-in-out infinite; }
     @keyframes blink { 0%,100%{opacity:1} 50%{opacity:.2} }
     #start-overlay.hidden { display:none; }
 
-    /* ── 结算按钮 ── */
+    /* ═══ END BUTTONS ═══ */
     #end-btns {
       position:absolute; bottom:14px; left:50%; transform:translateX(-50%);
       z-index:20; pointer-events:all; display:flex; gap:10px;
@@ -84,10 +119,11 @@
       border:none; border-radius:20px; padding:8px 22px;
       font-size:12px; font-family:'Courier New',monospace; font-weight:bold;
       cursor:pointer; box-shadow:0 0 18px #e74c3c55; transition:transform .15s;
+      white-space:nowrap; touch-action:manipulation;
     }
     #btn-show-report:hover { transform:scale(1.07); }
 
-    /* ── 答题弹窗 ── */
+    /* ═══ QUIZ MODAL ═══ */
     #quiz-modal {
       position:fixed; inset:0; display:flex; align-items:center; justify-content:center;
       background:rgba(0,0,0,.78); z-index:200; pointer-events:all;
@@ -95,8 +131,9 @@
     #quiz-modal.hidden { display:none; }
     #quiz-box {
       background:#0e0828; border:3px solid #ffd700; border-radius:18px;
-      padding:26px 30px; width:680px; max-width:94vw;
+      padding:clamp(14px,4vw,26px) clamp(14px,4vw,30px); width:min(680px,94vw);
       box-shadow:0 0 50px #ffd70044; animation:popIn .28s ease;
+      max-height:94dvh; overflow-y:auto;
     }
     @keyframes popIn { from{opacity:0;transform:scale(.82) translateY(14px)} to{opacity:1;transform:scale(1) translateY(0)} }
     #quiz-header {
@@ -106,15 +143,16 @@
     #quiz-stage-label { color:#9a8fc0; font-size:10px; letter-spacing:1.5px; text-transform:uppercase; }
     #quiz-score-disp  { color:#ffd700; font-size:13px; font-weight:bold; }
     #quiz-question {
-      color:#fff; font-size:14.5px; line-height:1.75; margin-bottom:18px;
+      color:#fff; font-size:clamp(12px,3.5vw,14.5px); line-height:1.75; margin-bottom:18px;
       background:#1a0e40; border-radius:10px; padding:13px 16px;
       border-left:4px solid #ffd700; white-space:pre-line;
     }
-    #quiz-options { display:grid; grid-template-columns:1fr 1fr; gap:10px; margin-bottom:4px; }
+    #quiz-options { display:grid; grid-template-columns:1fr 1fr; gap:8px; margin-bottom:4px; }
     .qopt {
       background:#1e1048; border:2px solid #4a3080; border-radius:10px;
-      color:#e0d8ff; font-size:13px; font-family:'Courier New',monospace;
-      padding:11px 14px; text-align:left; cursor:pointer; transition:all .15s; line-height:1.45;
+      color:#e0d8ff; font-size:clamp(11px,3vw,13px); font-family:'Courier New',monospace;
+      padding:10px 12px; text-align:left; cursor:pointer; transition:all .15s; line-height:1.45;
+      touch-action:manipulation;
     }
     .qopt:hover:not(:disabled) { background:#2e1a60; border-color:#ffd700; color:#ffd700; transform:translateY(-2px); }
     .qopt.is-correct { background:#0e3a1e !important; border-color:#27ae60 !important; color:#2ecc71 !important; }
@@ -125,19 +163,20 @@
     #quiz-feedback.fb-wrong   { background:#2e0a0a; border:2px solid #c0392b; }
     #quiz-feedback.fb-shield  { background:#061630; border:2px solid #3d9be9; }
     #quiz-feedback.hidden     { display:none; }
-    #feedback-banner { font-size:15px; font-weight:bold; margin-bottom:8px; }
+    #feedback-banner { font-size:clamp(13px,3.5vw,15px); font-weight:bold; margin-bottom:8px; }
     .fb-correct #feedback-banner { color:#2ecc71; }
     .fb-wrong   #feedback-banner { color:#e74c3c; }
     .fb-shield  #feedback-banner { color:#5dade2; }
-    #feedback-tip { color:#c8c0e0; font-size:12px; line-height:1.7; white-space:pre-line; margin-bottom:14px; }
+    #feedback-tip { color:#c8c0e0; font-size:clamp(11px,2.8vw,12px); line-height:1.7; white-space:pre-line; margin-bottom:14px; }
     #feedback-continue {
       background:linear-gradient(135deg,#27ae60,#1a7a44); color:#fff;
       border:none; border-radius:20px; padding:9px 26px;
-      font-size:13px; font-family:'Courier New',monospace; cursor:pointer; font-weight:bold; transition:transform .15s;
+      font-size:13px; font-family:'Courier New',monospace; cursor:pointer;
+      font-weight:bold; transition:transform .15s; touch-action:manipulation;
     }
     #feedback-continue:hover { transform:scale(1.06); }
 
-    /* ── 错题报告弹窗 ── */
+    /* ═══ REPORT MODAL ═══ */
     #report-modal {
       position:fixed; inset:0; display:flex; align-items:center; justify-content:center;
       background:rgba(0,0,0,.85); z-index:300; pointer-events:all;
@@ -145,23 +184,24 @@
     #report-modal.hidden { display:none; }
     #report-box {
       background:#080420; border:3px solid #e74c3c; border-radius:18px;
-      width:700px; max-width:96vw; max-height:82vh;
+      width:min(700px,96vw); max-height:82dvh;
       display:flex; flex-direction:column;
       box-shadow:0 0 60px #e74c3c33; animation:slideUp .3s ease;
     }
     @keyframes slideUp { from{opacity:0;transform:translateY(28px)} to{opacity:1;transform:translateY(0)} }
     #report-title {
       display:flex; justify-content:space-between; align-items:center;
-      padding:16px 22px; border-bottom:1px solid #e74c3c44; flex-shrink:0;
+      padding:14px 18px; border-bottom:1px solid #e74c3c44; flex-shrink:0; gap:10px;
     }
-    #report-title-text { color:#e74c3c; font-size:15px; font-weight:bold; }
+    #report-title-text { color:#e74c3c; font-size:clamp(12px,3.5vw,15px); font-weight:bold; }
     #report-close-btn {
       background:#3a0e0e; border:1.5px solid #c0392b; border-radius:10px;
       color:#e74c3c; font-size:11px; font-family:'Courier New',monospace;
-      padding:5px 12px; cursor:pointer; transition:background .15s;
+      padding:5px 12px; cursor:pointer; transition:background .15s; white-space:nowrap;
+      touch-action:manipulation;
     }
     #report-close-btn:hover { background:#5a1010; }
-    #report-scroll { overflow-y:auto; padding:14px 20px; flex:1; }
+    #report-scroll { overflow-y:auto; padding:14px 16px; flex:1; }
     .report-item {
       background:#120830; border:1px solid #4a3080; border-radius:10px;
       padding:12px 14px; margin-bottom:12px;
@@ -193,69 +233,180 @@
       background:#1a0e40; border:1.5px solid #4a3080; border-radius:7px;
       color:#c8c0e0; font-size:11px; font-family:'Courier New',monospace;
       padding:3px 9px; cursor:pointer; transition:all .15s; white-space:nowrap;
+      touch-action:manipulation;
     }
     #btn-music:hover { border-color:#ffd700; color:#ffd700; }
     #btn-music.music-off { opacity:.45; }
+
+    /* ═══════════════════════════════════════════════
+       VIRTUAL TOUCH CONTROLS  (手机虚拟摇杆面板)
+    ════════════════════════════════════════════════ */
+    #touch-pad {
+      display:none;                          /* hidden on desktop by default */
+      position:fixed; bottom:0; left:0; width:100%;
+      z-index:90;
+      justify-content:space-between; align-items:flex-end;
+      padding:10px 18px max(18px, env(safe-area-inset-bottom));
+      pointer-events:none;
+      /* subtle dark gradient so buttons are always readable */
+      background:linear-gradient(to top, rgba(6,4,21,.65) 0%, transparent 100%);
+    }
+    .touch-cluster {
+      display:flex; gap:10px; align-items:flex-end;
+      pointer-events:auto;
+    }
+
+    /* ── base button ── */
+    .vbtn {
+      width:68px; height:68px; border-radius:50%;
+      border:3px solid #ffd700;
+      background:rgba(13,8,32,.82);
+      color:#ffd700;
+      font-family:'Courier New',monospace; font-weight:bold;
+      display:flex; flex-direction:column; align-items:center; justify-content:center;
+      cursor:pointer; outline:none;
+      -webkit-user-select:none; user-select:none;
+      touch-action:none; pointer-events:auto;
+      /* pixel-art 3-D press effect */
+      box-shadow:
+        0 0 10px rgba(255,215,0,.20),
+        inset 0 1px 0 rgba(255,255,255,.12),
+        0 5px 0 #3d2400,
+        0 6px 8px rgba(0,0,0,.55);
+      transition:background .08s, transform .08s, box-shadow .08s;
+    }
+    .vbtn-icon  { font-size:22px; line-height:1; display:block; }
+    .vbtn-label { font-size:7px; letter-spacing:1.5px; display:block; margin-top:2px; opacity:.75; }
+
+    /* pressed state */
+    .vbtn.pressed {
+      background:rgba(255,215,0,.20);
+      transform:scale(0.88) translateY(3px);
+      box-shadow:
+        0 0 22px rgba(255,215,0,.55),
+        inset 0 1px 0 rgba(255,255,255,.10),
+        0 2px 0 #3d2400,
+        0 3px 5px rgba(0,0,0,.4);
+    }
+
+    /* ── jump button (green, larger) ── */
+    .vbtn-jump {
+      width:80px; height:80px;
+      border-color:#2ecc71; color:#2ecc71;
+      box-shadow:
+        0 0 12px rgba(46,204,113,.25),
+        inset 0 1px 0 rgba(255,255,255,.12),
+        0 5px 0 #0e5c2a,
+        0 6px 8px rgba(0,0,0,.55);
+    }
+    .vbtn-jump.pressed {
+      background:rgba(46,204,113,.22);
+      box-shadow:
+        0 0 26px rgba(46,204,113,.65),
+        inset 0 1px 0 rgba(255,255,255,.10),
+        0 2px 0 #0e5c2a,
+        0 3px 5px rgba(0,0,0,.4);
+    }
+
+    /* ── show on touch-primary devices ── */
+    @media (hover:none) and (pointer:coarse) {
+      #touch-pad        { display:flex; }
+      .keys-desktop     { display:none !important; }
+      .keys-mobile      { display:block !important; }
+    }
   </style>
 </head>
 <body>
 
-<!-- HUD -->
-<div id="hud">
-  <span>⭐ <span id="score-ui">0</span> &nbsp;🪙 <span id="coins-ui">0</span></span>
-  <span id="hud-center">STAGE 1 · KATA IMBUHAN</span>
-  <span>❤️ <span id="lives-ui">❤️❤️❤️</span><span id="shield-ui"></span></span>
-</div>
+<!-- ── Game Container: HUD + Canvas ── -->
+<div id="game-container">
 
-<!-- 画布 -->
-<div id="canvas-wrap">
-  <canvas id="canvas" width="800" height="420"></canvas>
-
-  <!-- 开始遮罩 -->
-  <div id="start-overlay">
-    <h1>⚔️ Super Bahasa Bros</h1>
-    <p class="sub">UASA Edition · 马来文语法大冒险</p>
-    <div class="stat-row">
-      <div class="stat-chip">🏆 Rekod Terbaik: <span id="overlay-best">0</span> ⭐</div>
-      <div class="stat-chip">🪙 Tabungan: <span id="overlay-bank">0</span> syiling</div>
-    </div>
-    <div id="shop-panel">
-      <div class="shop-header">
-        <span class="shop-title-text">🛒 Kedai Item</span>
-        <div style="display:flex;align-items:center;gap:8px;">
-          <button id="btn-music" onclick="toggleMusic()" title="开启/关闭背景音乐">🎵 音乐</button>
-          <span class="shop-balance">Baki: <span id="shop-bal">0</span> 🪙</span>
-        </div>
-      </div>
-      <div class="shop-items">
-        <div class="shop-item" id="item-life">
-          <div class="shop-item-icon">🧡</div>
-          <div class="shop-item-name">Hati Tambahan</div>
-          <div class="shop-item-desc">Mulakan dengan 4 nyawa<br>（+1 额外生命）</div>
-          <button class="shop-btn" id="btn-life" onclick="buyItem('life')">Beli · 5 🪙</button>
-        </div>
-        <div class="shop-item" id="item-shield">
-          <div class="shop-item-icon">🛡️</div>
-          <div class="shop-item-name">Perisai Pelindung</div>
-          <div class="shop-item-desc">Salah pertama tidak<br>tolak nyawa（护盾免错）</div>
-          <button class="shop-btn" id="btn-shield" onclick="buyItem('shield')">Beli · 8 🪙</button>
-        </div>
-      </div>
-    </div>
-    <p class="keys">
-      <b>← → / A D</b> — 奔跑 &nbsp;|&nbsp; <b>空格 / ↑ / W</b> — 跳跃<br>
-      <b>从下方顶 ❓ 砖块</b> — 触发答题（题目每局随机！）
-    </p>
-    <p class="press">▶ 按任意键 / 点击画面 开始游戏</p>
+  <!-- HUD -->
+  <div id="hud">
+    <span>⭐ <span id="score-ui">0</span> &nbsp;🪙 <span id="coins-ui">0</span></span>
+    <span id="hud-center">STAGE 1 · KATA IMBUHAN</span>
+    <span>❤️ <span id="lives-ui">❤️❤️❤️</span><span id="shield-ui"></span></span>
   </div>
 
-  <!-- 结算时显示的按钮 -->
-  <div id="end-btns" class="hidden">
-    <button id="btn-show-report" onclick="openReport()">📋 Lihat Laporan Kesilapan</button>
+  <!-- Canvas -->
+  <div id="canvas-wrap">
+    <canvas id="canvas" width="800" height="420"></canvas>
+
+    <!-- 结算时显示的按钮 -->
+    <div id="end-btns" class="hidden">
+      <button id="btn-show-report" onclick="openReport()">📋 Lihat Laporan Kesilapan</button>
+    </div>
+  </div>
+
+</div><!-- /#game-container -->
+
+<!-- ── Start Overlay (position:fixed, full-screen) ── -->
+<div id="start-overlay">
+  <h1>⚔️ Super Bahasa Bros</h1>
+  <p class="sub">UASA Edition · 马来文语法大冒险</p>
+  <div class="stat-row">
+    <div class="stat-chip">🏆 Rekod Terbaik: <span id="overlay-best">0</span> ⭐</div>
+    <div class="stat-chip">🪙 Tabungan: <span id="overlay-bank">0</span> syiling</div>
+  </div>
+  <div id="shop-panel">
+    <div class="shop-header">
+      <span class="shop-title-text">🛒 Kedai Item</span>
+      <div style="display:flex;align-items:center;gap:8px;">
+        <button id="btn-music" onclick="toggleMusic()" title="开启/关闭背景音乐">🎵 音乐</button>
+        <span class="shop-balance">Baki: <span id="shop-bal">0</span> 🪙</span>
+      </div>
+    </div>
+    <div class="shop-items">
+      <div class="shop-item" id="item-life">
+        <div class="shop-item-icon">🧡</div>
+        <div class="shop-item-name">Hati Tambahan</div>
+        <div class="shop-item-desc">Mulakan dengan 4 nyawa<br>（+1 额外生命）</div>
+        <button class="shop-btn" id="btn-life" onclick="buyItem('life')">Beli · 5 🪙</button>
+      </div>
+      <div class="shop-item" id="item-shield">
+        <div class="shop-item-icon">🛡️</div>
+        <div class="shop-item-name">Perisai Pelindung</div>
+        <div class="shop-item-desc">Salah pertama tidak<br>tolak nyawa（护盾免错）</div>
+        <button class="shop-btn" id="btn-shield" onclick="buyItem('shield')">Beli · 8 🪙</button>
+      </div>
+    </div>
+  </div>
+  <!-- Desktop instruction (hidden on touch devices) -->
+  <p class="keys keys-desktop">
+    <b>← → / A D</b> — 奔跑 &nbsp;|&nbsp; <b>空格 / ↑ / W</b> — 跳跃<br>
+    <b>从下方顶 ❓ 砖块</b> — 触发答题（题目每局随机！）
+  </p>
+  <!-- Mobile instruction (shown on touch devices) -->
+  <p class="keys keys-mobile">
+    <b>触碰 ◀ / ▶ 按钮</b> — 奔跑 &nbsp;|&nbsp; <b>触碰 ▲ 按钮</b> — 跳跃<br>
+    <b>从下方顶 ❓ 砖块</b> — 触发答题！
+  </p>
+  <p class="press">▶ 按任意键 / 点击画面 开始游戏</p>
+</div>
+
+<!-- ── Virtual Touch Controls (固定底部摇杆) ── -->
+<div id="touch-pad">
+  <!-- Left: move left -->
+  <div class="touch-cluster">
+    <button class="vbtn" id="btn-left" aria-label="向左跑">
+      <span class="vbtn-icon">◀</span>
+      <span class="vbtn-label">KIRI</span>
+    </button>
+  </div>
+  <!-- Right: jump + move right -->
+  <div class="touch-cluster">
+    <button class="vbtn vbtn-jump" id="btn-jump" aria-label="跳跃">
+      <span class="vbtn-icon">▲</span>
+      <span class="vbtn-label">LOMPAT</span>
+    </button>
+    <button class="vbtn" id="btn-right" aria-label="向右跑">
+      <span class="vbtn-icon">▶</span>
+      <span class="vbtn-label">KANAN</span>
+    </button>
   </div>
 </div>
 
-<!-- 答题弹窗 -->
+<!-- ── Quiz Modal ── -->
 <div id="quiz-modal" class="hidden">
   <div id="quiz-box">
     <div id="quiz-header">
@@ -277,7 +428,7 @@
   </div>
 </div>
 
-<!-- 错题报告弹窗 -->
+<!-- ── Report Modal ── -->
 <div id="report-modal" class="hidden">
   <div id="report-box">
     <div id="report-title">
@@ -701,10 +852,6 @@ document.addEventListener('keydown',e=>{
   }
 });
 document.addEventListener('keyup',e=>{ keys[e.key]=false; });
-document.getElementById('start-overlay').addEventListener('click',e=>{
-  if(e.target.closest&&e.target.closest('#shop-panel')) return;
-  startGame();
-});
 canvas.addEventListener('click',()=>{ if(!gameStarted) startGame(); });
 
 // ════════════════════════════════════════════════════════════════
@@ -1176,6 +1323,76 @@ player.y=GY-M_H;
 refreshOverlayUI();
 updateHUD();
 gameLoop();
+
+// ════════════════════════════════════════════════════════════════
+//  SECTION 18 — 移动端触控支持 (Touch Controls)
+// ════════════════════════════════════════════════════════════════
+
+// 触碰开始遮罩任意非商城区域 → 启动游戏
+document.getElementById('start-overlay').addEventListener('touchstart', e=>{
+  if(e.target.closest && e.target.closest('#shop-panel')) return;
+  e.preventDefault();
+  startGame();
+}, {passive:false});
+
+// 触碰 canvas 区域 → 启动游戏
+canvas.addEventListener('touchstart', e=>{
+  e.preventDefault();
+  if(!gameStarted) startGame();
+}, {passive:false});
+
+// 虚拟按钮初始化
+(function initTouchPad(){
+  const btnLeft  = document.getElementById('btn-left');
+  const btnRight = document.getElementById('btn-right');
+  const btnJump  = document.getElementById('btn-jump');
+  if(!btnLeft) return;
+
+  /**
+   * 绑定触控事件到虚拟按钮：
+   * - touchstart → 按下（添加 pressed 样式 + 执行 onDown）
+   * - touchend / touchcancel → 松开（移除 pressed 样式 + 执行 onUp）
+   */
+  function bindBtn(el, onDown, onUp){
+    el.addEventListener('touchstart', e=>{
+      e.preventDefault();
+      el.classList.add('pressed');
+      onDown();
+    }, {passive:false});
+    const release = e=>{
+      e.preventDefault();
+      el.classList.remove('pressed');
+      if(onUp) onUp();
+    };
+    el.addEventListener('touchend',   release, {passive:false});
+    el.addEventListener('touchcancel',release, {passive:false});
+  }
+
+  // ◀ 向左跑
+  bindBtn(btnLeft,
+    ()=>{ if(!gameStarted) startGame(); keys['ArrowLeft']=true; },
+    ()=>{ keys['ArrowLeft']=false; }
+  );
+
+  // ▶ 向右跑
+  bindBtn(btnRight,
+    ()=>{ if(!gameStarted) startGame(); keys['ArrowRight']=true; },
+    ()=>{ keys['ArrowRight']=false; }
+  );
+
+  // ▲ 跳跃（one-shot，与键盘 keydown 行为完全一致）
+  bindBtn(btnJump,
+    ()=>{
+      if(!gameStarted){ startGame(); return; }
+      if(!paused && !gameOver && player.onGround){
+        player.vy = J_VEL;
+        player.onGround = false;
+        sfxJump();
+      }
+    },
+    null
+  );
+})();
 </script>
 </body>
 </html>
