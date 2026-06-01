@@ -189,6 +189,13 @@
       padding:36px 0 20px; font-weight:bold; line-height:1.8;
     }
     .no-error span { color:#a8e6c0; font-size:13px; }
+    #btn-music {
+      background:#1a0e40; border:1.5px solid #4a3080; border-radius:7px;
+      color:#c8c0e0; font-size:11px; font-family:'Courier New',monospace;
+      padding:3px 9px; cursor:pointer; transition:all .15s; white-space:nowrap;
+    }
+    #btn-music:hover { border-color:#ffd700; color:#ffd700; }
+    #btn-music.music-off { opacity:.45; }
   </style>
 </head>
 <body>
@@ -215,7 +222,10 @@
     <div id="shop-panel">
       <div class="shop-header">
         <span class="shop-title-text">🛒 Kedai Item</span>
-        <span class="shop-balance">Baki: <span id="shop-bal">0</span> 🪙</span>
+        <div style="display:flex;align-items:center;gap:8px;">
+          <button id="btn-music" onclick="toggleMusic()" title="开启/关闭背景音乐">🎵 音乐</button>
+          <span class="shop-balance">Baki: <span id="shop-bal">0</span> 🪙</span>
+        </div>
       </div>
       <div class="shop-items">
         <div class="shop-item" id="item-life">
@@ -415,19 +425,127 @@ let bestScore = _loadInt(LS_BEST);
 let bankCoins = _loadInt(LS_BANK);
 
 // ════════════════════════════════════════════════════════════════
-//  SECTION 3 — 音频系统
+//  SECTION 3 — 音频系统（Web Audio API 纯代码合成，无外部文件）
 // ════════════════════════════════════════════════════════════════
-const bgm = new Audio();
-bgm.loop=true; bgm.volume=0.38; bgm.src='mario_bgm.mp3';
-bgm._fallback=false;
-bgm.onerror=function(){ if(!bgm._fallback){ bgm._fallback=true; bgm.src='https://archive.org/download/SuperMarioBros.Revisited/01-overworld.mp3'; if(_audioUnlocked) bgm.play().catch(()=>{}); } };
 
-let _audioUnlocked=false;
-function unlockAudioCtx(){ if(_audioUnlocked) return; _audioUnlocked=true; bgm.play().catch(()=>{}); }
-
-let _ac=null;
+// ── 共享 AudioContext（延迟创建，规避 autoplay 限制）──
+let _ac = null;
 function getAC(){ if(!_ac) _ac=new (window.AudioContext||window.webkitAudioContext)(); return _ac; }
 
+// ── BGM 状态 ──
+let musicEnabled = true;
+let _bgmPlaying  = false;
+let _bgmScheduler = null;
+let _bgmNextTime  = 0;
+let _bgmNoteIdx   = 0;
+let _bgmMasterGain = null;
+let _audioUnlocked = false;
+
+function _getBgmGain(){
+  if(!_bgmMasterGain){
+    const ac = getAC();
+    _bgmMasterGain = ac.createGain();
+    _bgmMasterGain.gain.value = 0.12;
+    _bgmMasterGain.connect(ac.destination);
+  }
+  return _bgmMasterGain;
+}
+
+// ── 音符频率表（Hz）──
+const _N = {
+  E4:329.63, G4:392.00, A4:440.00, Bb4:466.16, B4:493.88,
+  C5:523.25, D5:587.33, E5:659.25, F5:698.46, G5:783.99, A5:880.00,
+  _:0
+};
+const _BPM  = 200;
+const _BEAT = 60 / _BPM;
+
+// ── BGM 旋律序列：Super Mario Bros 地上主题（8-bit 合成，纯前端）──
+const _BGM_SEQ = [
+  [_N.E5,.5],[_N.E5,.5],[_N._,.5],[_N.E5,.5],[_N._,.5],[_N.C5,.5],[_N.E5,.5],[_N._,.5],
+  [_N.G5,.5],[_N._,1.5],[_N.G4,.5],[_N._,1.5],
+  [_N.C5,.5],[_N._,1.0],[_N.G4,.5],[_N._,1.0],[_N.E4,.5],[_N._,1.0],
+  [_N.A4,.5],[_N._,.5],[_N.B4,.5],[_N._,.5],[_N.Bb4,.5],[_N.A4,.5],[_N._,.5],
+  [_N.G4,.667],[_N.E5,.667],[_N.G5,.667],
+  [_N.A5,.5],[_N._,.5],[_N.F5,.5],[_N.G5,.5],[_N._,.5],[_N.E5,.5],[_N._,.5],[_N.C5,.5],[_N.D5,.5],[_N.B4,.5],[_N._,1.0],
+  [_N.C5,.5],[_N._,1.0],[_N.G4,.5],[_N._,1.0],[_N.E4,.5],[_N._,1.0],
+  [_N.A4,.5],[_N._,.5],[_N.B4,.5],[_N._,.5],[_N.Bb4,.5],[_N.A4,.5],[_N._,.5],
+  [_N.G4,.667],[_N.E5,.667],[_N.G5,.667],
+  [_N.A5,.5],[_N._,.5],[_N.F5,.5],[_N.G5,.5],[_N._,.5],[_N.E5,.5],[_N._,.5],[_N.C5,.5],[_N.D5,.5],[_N.B4,.5],[_N._,1.0],
+];
+
+function _bgmScheduleNote(freq, dur, t){
+  if(freq===0) return;
+  const ac = getAC();
+  const osc  = ac.createOscillator();
+  const gain = ac.createGain();
+  osc.type = 'square';
+  osc.frequency.value = freq;
+  const nd = dur * _BEAT;
+  gain.gain.setValueAtTime(0, t);
+  gain.gain.linearRampToValueAtTime(1.0, t + 0.008);
+  gain.gain.setValueAtTime(1.0, t + nd - 0.018);
+  gain.gain.linearRampToValueAtTime(0,   t + nd);
+  osc.connect(gain);
+  gain.connect(_getBgmGain());
+  osc.start(t);
+  osc.stop(t + nd + 0.005);
+}
+
+function _bgmTick(){
+  if(!_bgmPlaying) return;
+  const ac = getAC();
+  while(_bgmNextTime < ac.currentTime + 0.15){
+    const [f,d] = _BGM_SEQ[_bgmNoteIdx];
+    _bgmScheduleNote(f, d, _bgmNextTime);
+    _bgmNextTime += d * _BEAT;
+    _bgmNoteIdx = (_bgmNoteIdx + 1) % _BGM_SEQ.length;
+  }
+}
+
+function bgmPlay(){
+  if(!musicEnabled || _bgmPlaying) return;
+  _bgmPlaying  = true;
+  _bgmNoteIdx  = 0;
+  _bgmNextTime = getAC().currentTime + 0.05;
+  if(_bgmScheduler) clearInterval(_bgmScheduler);
+  _bgmScheduler = setInterval(_bgmTick, 50);
+}
+
+function bgmStop(){
+  _bgmPlaying = false;
+  if(_bgmScheduler){ clearInterval(_bgmScheduler); _bgmScheduler=null; }
+}
+
+// 答题时 BGM 降音量（duck），关闭弹窗后恢复（unduck）
+function bgmDuck(){
+  if(_bgmMasterGain) _bgmMasterGain.gain.linearRampToValueAtTime(0.02, getAC().currentTime+0.1);
+}
+function bgmUnduck(){
+  if(_bgmMasterGain && musicEnabled) _bgmMasterGain.gain.linearRampToValueAtTime(0.12, getAC().currentTime+0.1);
+}
+
+// 首次用户交互时调用，显式 resume AudioContext 并启动 BGM
+function unlockAudioCtx(){
+  if(_audioUnlocked) return;
+  _audioUnlocked = true;
+  getAC().resume().then(()=>{ if(musicEnabled) bgmPlay(); });
+}
+
+// 🎵 / 🔇 音乐开关（绑定到商城按钮）
+function toggleMusic(){
+  musicEnabled = !musicEnabled;
+  const btn = document.getElementById('btn-music');
+  if(musicEnabled){
+    btn.textContent='🎵 音乐'; btn.classList.remove('music-off');
+    if(_audioUnlocked) bgmPlay();
+  } else {
+    btn.textContent='🔇 静音'; btn.classList.add('music-off');
+    bgmStop();
+  }
+}
+
+// ── SFX（全部沿用原逻辑，改用共享 getAC()）──
 const sfxCoin    = ()=>{ const ac=getAC(),t=ac.currentTime; [523,659,784].forEach((f,i)=>{ const o=ac.createOscillator(),g=ac.createGain(); o.type='square'; o.frequency.value=f; g.gain.setValueAtTime(.28,t+i*.07); g.gain.exponentialRampToValueAtTime(.001,t+i*.07+.09); o.connect(g); g.connect(ac.destination); o.start(t+i*.07); o.stop(t+i*.07+.11); }); };
 const sfxHurt    = ()=>{ const ac=getAC(),t=ac.currentTime; [200,150,100].forEach((f,i)=>{ const o=ac.createOscillator(),g=ac.createGain(); o.type='sawtooth'; o.frequency.value=f; g.gain.setValueAtTime(.34,t+i*.09); g.gain.exponentialRampToValueAtTime(.001,t+i*.09+.1); o.connect(g); g.connect(ac.destination); o.start(t+i*.09); o.stop(t+i*.09+.12); }); };
 const sfxJump    = ()=>{ const ac=getAC(),t=ac.currentTime; const o=ac.createOscillator(),g=ac.createGain(); o.type='square'; o.frequency.setValueAtTime(280,t); o.frequency.exponentialRampToValueAtTime(580,t+.13); g.gain.setValueAtTime(.18,t); g.gain.exponentialRampToValueAtTime(.001,t+.18); o.connect(g); g.connect(ac.destination); o.start(t); o.stop(t+.2); };
@@ -703,7 +821,7 @@ function drawParticles(){
 let activeBlock=null;
 
 function openQuiz(block){
-  activeBlock=block; paused=true; bgm.volume=0.07;
+  activeBlock=block; paused=true; bgmDuck();
   const cfg=UASA_GAME_CONFIG.stages[block.stage-1];
   const q=sessionQuestions[block.stage-1][block.qIdx];
   document.getElementById('quiz-stage-label').textContent=cfg.name;
@@ -756,7 +874,7 @@ function showFeedback(type,banner,tip){
 
 function closeQuiz(){
   document.getElementById('quiz-modal').classList.add('hidden');
-  paused=false; bgm.volume=0.38; activeBlock=null;
+  paused=false; bgmUnduck(); activeBlock=null;
 }
 
 // ════════════════════════════════════════════════════════════════
