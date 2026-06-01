@@ -1,0 +1,1063 @@
+<!DOCTYPE html>
+<html lang="ms">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>Super Bahasa Bros · UASA Edition</title>
+  <style>
+    *, *::before, *::after { margin:0; padding:0; box-sizing:border-box; }
+    body {
+      background:#0d0820; display:flex; flex-direction:column;
+      align-items:center; justify-content:center;
+      min-height:100vh; font-family:'Courier New',monospace;
+      overflow:hidden; user-select:none;
+    }
+    #hud {
+      width:800px; display:flex; justify-content:space-between; align-items:center;
+      padding:5px 16px; background:#060415; border:2.5px solid #ffd700;
+      border-bottom:none; border-radius:10px 10px 0 0;
+      color:#ffd700; font-size:14px; font-weight:bold; flex-shrink:0; letter-spacing:.5px;
+    }
+    #hud-center { font-size:11px; color:#9a8fc0; text-align:center; flex:1; letter-spacing:1px; text-transform:uppercase; }
+    #canvas-wrap {
+      position:relative; width:800px; height:420px;
+      overflow:hidden; border:2.5px solid #ffd700; border-radius:0 0 8px 8px;
+    }
+    canvas { display:block; position:absolute; top:0; left:0; }
+
+    /* ── 开始遮罩 ── */
+    #start-overlay {
+      position:absolute; inset:0; display:flex; flex-direction:column;
+      align-items:center; justify-content:center;
+      background:rgba(6,4,21,.93); z-index:10; pointer-events:all; padding:10px 0;
+    }
+    #start-overlay h1 { color:#ffd700; font-size:1.65rem; text-shadow:0 0 20px #ffd70099; margin-bottom:2px; }
+    #start-overlay .sub { color:#a090d0; font-size:10px; margin-bottom:8px; letter-spacing:2px; text-transform:uppercase; }
+
+    .stat-row { display:flex; gap:16px; margin-bottom:9px; }
+    .stat-chip {
+      background:#0d0625; border:1.5px solid #ffd70055; border-radius:8px;
+      padding:3px 12px; font-size:12px; color:#ffd700; letter-spacing:.5px;
+    }
+    .stat-chip span { color:#fff; }
+
+    #shop-panel {
+      background:#07031a; border:2px solid #ffd700; border-radius:12px;
+      padding:9px 13px; width:400px; margin-bottom:9px;
+    }
+    .shop-header { display:flex; justify-content:space-between; align-items:center; margin-bottom:7px; }
+    .shop-title-text { color:#ffd700; font-size:10px; letter-spacing:2px; text-transform:uppercase; }
+    .shop-balance { color:#2ecc71; font-size:11px; font-weight:bold; }
+    .shop-items { display:flex; gap:8px; }
+    .shop-item {
+      flex:1; background:#1a0e40; border:2px solid #4a3080; border-radius:10px;
+      padding:8px 10px; text-align:center; transition:border-color .15s;
+    }
+    .shop-item.purchased { border-color:#27ae60; background:#0d2e18; }
+    .shop-item-icon { font-size:18px; line-height:1.2; }
+    .shop-item-name { color:#e0d8ff; font-size:10px; font-weight:bold; margin:3px 0 2px; }
+    .shop-item-desc { color:#9a8fc0; font-size:9px; line-height:1.4; margin-bottom:6px; }
+    .shop-btn {
+      background:linear-gradient(135deg,#7a3b10,#f1c40f); color:#0a0000;
+      border:none; border-radius:14px; padding:5px 0;
+      font-size:10px; font-family:'Courier New',monospace; font-weight:bold;
+      cursor:pointer; transition:transform .12s, opacity .12s; width:100%;
+    }
+    .shop-btn:hover:not(:disabled) { transform:scale(1.06); }
+    .shop-btn:disabled { opacity:.4; cursor:not-allowed; transform:none; }
+    .shop-btn.bought { background:linear-gradient(135deg,#0b3a1c,#27ae60); color:#c8ffd8; cursor:default; }
+
+    #start-overlay .keys { color:#ccc; font-size:11px; line-height:1.85; text-align:center; margin-bottom:7px; }
+    #start-overlay .keys b { color:#ffd700; }
+    #start-overlay .press { color:#fff; font-size:12px; animation:blink 1.1s ease-in-out infinite; }
+    @keyframes blink { 0%,100%{opacity:1} 50%{opacity:.2} }
+    #start-overlay.hidden { display:none; }
+
+    /* ── 结算按钮 ── */
+    #end-btns {
+      position:absolute; bottom:14px; left:50%; transform:translateX(-50%);
+      z-index:20; pointer-events:all; display:flex; gap:10px;
+    }
+    #end-btns.hidden { display:none; }
+    #btn-show-report {
+      background:linear-gradient(135deg,#8b0000,#e74c3c); color:#fff;
+      border:none; border-radius:20px; padding:8px 22px;
+      font-size:12px; font-family:'Courier New',monospace; font-weight:bold;
+      cursor:pointer; box-shadow:0 0 18px #e74c3c55; transition:transform .15s;
+    }
+    #btn-show-report:hover { transform:scale(1.07); }
+
+    /* ── 答题弹窗 ── */
+    #quiz-modal {
+      position:fixed; inset:0; display:flex; align-items:center; justify-content:center;
+      background:rgba(0,0,0,.78); z-index:200; pointer-events:all;
+    }
+    #quiz-modal.hidden { display:none; }
+    #quiz-box {
+      background:#0e0828; border:3px solid #ffd700; border-radius:18px;
+      padding:26px 30px; width:680px; max-width:94vw;
+      box-shadow:0 0 50px #ffd70044; animation:popIn .28s ease;
+    }
+    @keyframes popIn { from{opacity:0;transform:scale(.82) translateY(14px)} to{opacity:1;transform:scale(1) translateY(0)} }
+    #quiz-header {
+      display:flex; justify-content:space-between; align-items:center;
+      margin-bottom:12px; padding-bottom:10px; border-bottom:1px solid #ffd70033;
+    }
+    #quiz-stage-label { color:#9a8fc0; font-size:10px; letter-spacing:1.5px; text-transform:uppercase; }
+    #quiz-score-disp  { color:#ffd700; font-size:13px; font-weight:bold; }
+    #quiz-question {
+      color:#fff; font-size:14.5px; line-height:1.75; margin-bottom:18px;
+      background:#1a0e40; border-radius:10px; padding:13px 16px;
+      border-left:4px solid #ffd700; white-space:pre-line;
+    }
+    #quiz-options { display:grid; grid-template-columns:1fr 1fr; gap:10px; margin-bottom:4px; }
+    .qopt {
+      background:#1e1048; border:2px solid #4a3080; border-radius:10px;
+      color:#e0d8ff; font-size:13px; font-family:'Courier New',monospace;
+      padding:11px 14px; text-align:left; cursor:pointer; transition:all .15s; line-height:1.45;
+    }
+    .qopt:hover:not(:disabled) { background:#2e1a60; border-color:#ffd700; color:#ffd700; transform:translateY(-2px); }
+    .qopt.is-correct { background:#0e3a1e !important; border-color:#27ae60 !important; color:#2ecc71 !important; }
+    .qopt.is-wrong   { background:#3a0e0e !important; border-color:#c0392b !important; color:#e74c3c !important; }
+    .qopt:disabled   { cursor:default; transform:none; }
+    #quiz-feedback { margin-top:14px; border-radius:12px; padding:14px 16px; animation:popIn .22s ease; }
+    #quiz-feedback.fb-correct { background:#0a2e14; border:2px solid #27ae60; }
+    #quiz-feedback.fb-wrong   { background:#2e0a0a; border:2px solid #c0392b; }
+    #quiz-feedback.fb-shield  { background:#061630; border:2px solid #3d9be9; }
+    #quiz-feedback.hidden     { display:none; }
+    #feedback-banner { font-size:15px; font-weight:bold; margin-bottom:8px; }
+    .fb-correct #feedback-banner { color:#2ecc71; }
+    .fb-wrong   #feedback-banner { color:#e74c3c; }
+    .fb-shield  #feedback-banner { color:#5dade2; }
+    #feedback-tip { color:#c8c0e0; font-size:12px; line-height:1.7; white-space:pre-line; margin-bottom:14px; }
+    #feedback-continue {
+      background:linear-gradient(135deg,#27ae60,#1a7a44); color:#fff;
+      border:none; border-radius:20px; padding:9px 26px;
+      font-size:13px; font-family:'Courier New',monospace; cursor:pointer; font-weight:bold; transition:transform .15s;
+    }
+    #feedback-continue:hover { transform:scale(1.06); }
+
+    /* ── 错题报告弹窗 ── */
+    #report-modal {
+      position:fixed; inset:0; display:flex; align-items:center; justify-content:center;
+      background:rgba(0,0,0,.85); z-index:300; pointer-events:all;
+    }
+    #report-modal.hidden { display:none; }
+    #report-box {
+      background:#080420; border:3px solid #e74c3c; border-radius:18px;
+      width:700px; max-width:96vw; max-height:82vh;
+      display:flex; flex-direction:column;
+      box-shadow:0 0 60px #e74c3c33; animation:slideUp .3s ease;
+    }
+    @keyframes slideUp { from{opacity:0;transform:translateY(28px)} to{opacity:1;transform:translateY(0)} }
+    #report-title {
+      display:flex; justify-content:space-between; align-items:center;
+      padding:16px 22px; border-bottom:1px solid #e74c3c44; flex-shrink:0;
+    }
+    #report-title-text { color:#e74c3c; font-size:15px; font-weight:bold; }
+    #report-close-btn {
+      background:#3a0e0e; border:1.5px solid #c0392b; border-radius:10px;
+      color:#e74c3c; font-size:11px; font-family:'Courier New',monospace;
+      padding:5px 12px; cursor:pointer; transition:background .15s;
+    }
+    #report-close-btn:hover { background:#5a1010; }
+    #report-scroll { overflow-y:auto; padding:14px 20px; flex:1; }
+    .report-item {
+      background:#120830; border:1px solid #4a3080; border-radius:10px;
+      padding:12px 14px; margin-bottom:12px;
+    }
+    .report-num {
+      color:#9a8fc0; font-size:10px; letter-spacing:1px; text-transform:uppercase; margin-bottom:6px;
+      display:flex; align-items:center; gap:6px;
+    }
+    .shield-badge {
+      background:#1a3a6a; color:#5dade2; border-radius:4px;
+      padding:1px 6px; font-size:9px;
+    }
+    .report-q { color:#e8e0ff; font-size:13px; line-height:1.6; margin-bottom:8px; }
+    .report-wrong { color:#e74c3c; font-size:12px; margin-bottom:4px; }
+    .report-wrong span { background:#3a0e0e; border-radius:4px; padding:1px 8px; margin-left:4px; }
+    .report-correct { color:#2ecc71; font-size:12px; margin-bottom:8px; }
+    .report-correct span { background:#0e3a1a; border-radius:4px; padding:1px 8px; margin-left:4px; }
+    .report-tip {
+      color:#b0a8d0; font-size:11px; line-height:1.75;
+      background:#1a0e40; border-radius:8px; padding:8px 10px;
+      border-left:3px solid #ffd700;
+    }
+    .no-error {
+      text-align:center; color:#2ecc71; font-size:17px;
+      padding:36px 0 20px; font-weight:bold; line-height:1.8;
+    }
+    .no-error span { color:#a8e6c0; font-size:13px; }
+  </style>
+</head>
+<body>
+
+<!-- HUD -->
+<div id="hud">
+  <span>⭐ <span id="score-ui">0</span> &nbsp;🪙 <span id="coins-ui">0</span></span>
+  <span id="hud-center">STAGE 1 · KATA IMBUHAN</span>
+  <span>❤️ <span id="lives-ui">❤️❤️❤️</span><span id="shield-ui"></span></span>
+</div>
+
+<!-- 画布 -->
+<div id="canvas-wrap">
+  <canvas id="canvas" width="800" height="420"></canvas>
+
+  <!-- 开始遮罩 -->
+  <div id="start-overlay">
+    <h1>⚔️ Super Bahasa Bros</h1>
+    <p class="sub">UASA Edition · 马来文语法大冒险</p>
+    <div class="stat-row">
+      <div class="stat-chip">🏆 Rekod Terbaik: <span id="overlay-best">0</span> ⭐</div>
+      <div class="stat-chip">🪙 Tabungan: <span id="overlay-bank">0</span> syiling</div>
+    </div>
+    <div id="shop-panel">
+      <div class="shop-header">
+        <span class="shop-title-text">🛒 Kedai Item</span>
+        <span class="shop-balance">Baki: <span id="shop-bal">0</span> 🪙</span>
+      </div>
+      <div class="shop-items">
+        <div class="shop-item" id="item-life">
+          <div class="shop-item-icon">🧡</div>
+          <div class="shop-item-name">Hati Tambahan</div>
+          <div class="shop-item-desc">Mulakan dengan 4 nyawa<br>（+1 额外生命）</div>
+          <button class="shop-btn" id="btn-life" onclick="buyItem('life')">Beli · 5 🪙</button>
+        </div>
+        <div class="shop-item" id="item-shield">
+          <div class="shop-item-icon">🛡️</div>
+          <div class="shop-item-name">Perisai Pelindung</div>
+          <div class="shop-item-desc">Salah pertama tidak<br>tolak nyawa（护盾免错）</div>
+          <button class="shop-btn" id="btn-shield" onclick="buyItem('shield')">Beli · 8 🪙</button>
+        </div>
+      </div>
+    </div>
+    <p class="keys">
+      <b>← → / A D</b> — 奔跑 &nbsp;|&nbsp; <b>空格 / ↑ / W</b> — 跳跃<br>
+      <b>从下方顶 ❓ 砖块</b> — 触发答题（题目每局随机！）
+    </p>
+    <p class="press">▶ 按任意键 / 点击画面 开始游戏</p>
+  </div>
+
+  <!-- 结算时显示的按钮 -->
+  <div id="end-btns" class="hidden">
+    <button id="btn-show-report" onclick="openReport()">📋 Lihat Laporan Kesilapan</button>
+  </div>
+</div>
+
+<!-- 答题弹窗 -->
+<div id="quiz-modal" class="hidden">
+  <div id="quiz-box">
+    <div id="quiz-header">
+      <span id="quiz-stage-label">STAGE 1 · KATA IMBUHAN</span>
+      <span id="quiz-score-disp">⭐ 0</span>
+    </div>
+    <div id="quiz-question">...</div>
+    <div id="quiz-options">
+      <button class="qopt" data-i="0"></button>
+      <button class="qopt" data-i="1"></button>
+      <button class="qopt" data-i="2"></button>
+      <button class="qopt" data-i="3"></button>
+    </div>
+    <div id="quiz-feedback" class="hidden">
+      <div id="feedback-banner"></div>
+      <div id="feedback-tip"></div>
+      <button id="feedback-continue">继续闯关 Teruskan ▶</button>
+    </div>
+  </div>
+</div>
+
+<!-- 错题报告弹窗 -->
+<div id="report-modal" class="hidden">
+  <div id="report-box">
+    <div id="report-title">
+      <span id="report-title-text">📋 Laporan Kesilapan Saya · 错题避坑报告</span>
+      <button id="report-close-btn" onclick="closeReport()">✕ Tutup</button>
+    </div>
+    <div id="report-scroll">
+      <div id="report-list"></div>
+    </div>
+  </div>
+</div>
+
+<script>
+'use strict';
+
+// ════════════════════════════════════════════════════════════════
+//  SECTION 0 — UASA 动态题库（每关 5 题，每局随机抽 3 题）
+// ════════════════════════════════════════════════════════════════
+const UASA_GAME_CONFIG = {
+  stages: [
+    {
+      id:1, name:'STAGE 1 · KATA IMBUHAN', bgTop:'#3d6fdb', bgBot:'#a4d0f0',
+      pool:[
+        {
+          q:'Apakah bentuk kata kerja yang betul bagi kata dasar "tulis" dengan imbuhan meN-?',
+          opts:['A. mentulis','B. menulis','C. memtulis','D. metulis'],
+          ans:1,
+          tip:'📚 meN- + t → men- + buang huruf t\nmen + ulis = menulis ✔\n\n口诀：t/d/s/n 开头词根，meN→men，\n且原本的 t 被"吃掉"！'
+        },
+        {
+          q:'Pilih kata kerja yang betul bagi kata dasar "pukul" dengan imbuhan meN-:',
+          opts:['A. menpukul','B. mempukul','C. memukul','D. meNpukul'],
+          ans:2,
+          tip:'📚 meN- + p → mem- + buang huruf p\nmem + ukul = memukul ✔\n\n口诀：p/b/f 开头词根，meN→mem，\n且 p 被"吃掉"！'
+        },
+        {
+          q:'Imbuhan "ter-" dalam ayat\n"Dompet saya terjatuh di tangga"\nbermaksud...',
+          opts:['A. Sengaja dilakukan','B. Berlaku secara tidak sengaja','C. Sudah selesai','D. Boleh dilakukan'],
+          ans:1,
+          tip:'📚 ter- 三大用法：\n① 意外发生 → terjatuh（不小心掉落）✔\n② 最高级 → terbesar（最大）\n③ 被动已完成 → terbeli（已被买）\n\n本题 terjatuh = 不小心摔落！'
+        },
+        {
+          q:'Apakah kata kerja yang betul bagi kata dasar "baca" dengan imbuhan meN-?',
+          opts:['A. menbaca','B. membaca','C. memaca','D. meNbaca'],
+          ans:1,
+          tip:'📚 meN- + b → mem- + KEKAL huruf b\nmem + baca = membaca ✔\n\n口诀：p/b/f 开头词根，meN→mem，\n但 b 不被吃掉，只有 p 会消失！'
+        },
+        {
+          q:'Imbuhan "ber-" dalam perkataan\n"berlari" bermaksud...',
+          opts:['A. Melakukan sesuatu tindakan','B. Membuat sesuatu dengan alat','C. Dalam keadaan selesai','D. Boleh dilakukan'],
+          ans:0,
+          tip:'📚 ber- 主要用法：\n① 表示动作 → berlari（在跑）✔\n② 拥有某物 → beranak（有孩子）\n③ 状态 → bersedia（准备好了）\n\n口诀：ber- + 动词 = 正在做某事！'
+        },
+      ]
+    },
+    {
+      id:2, name:'STAGE 2 · SIMPULAN BAHASA', bgTop:'#6a1a8a', bgBot:'#e8805a',
+      pool:[
+        {
+          q:'Apakah maksud simpulan bahasa "ulat buku"?',
+          opts:['A. Buku yang dimakan ulat','B. Orang yang suka membaca','C. Buku yang lusuh','D. Orang yang rajin menulis'],
+          ans:1,
+          tip:'📚 ulat buku = 书虫 ✔\n= 非常喜欢读书的人\n\n联想：ulat=虫，buku=书\n整天泡在书里的人！'
+        },
+        {
+          q:'Apakah maksud simpulan bahasa "kaki ayam"?',
+          opts:['A. Kaki binatang ayam','B. Orang yang pandai berlari','C. Orang yang tidak memakai kasut','D. Tapak kaki yang kotor'],
+          ans:2,
+          tip:'📚 kaki ayam = 光脚走路 ✔\n= 不穿鞋子的人\n\n联想：ayam（鸡）走路不穿鞋\n→ 光脚走路的人！'
+        },
+        {
+          q:'Apakah maksud peribahasa\n"Bagai aur dengan tebing"?',
+          opts:['A. Dua perkara yang bercanggah','B. Hubungan yang renggang','C. Saling bergantung dan tolong-menolong','D. Berpecah-belah'],
+          ans:2,
+          tip:'📚 bagai aur dengan tebing\n= 如竹与堤岸般相互依存 ✔\n\n竹靠堤岸生长，堤岸靠竹防冲刷\n→ 互相扶持、相辅相成！'
+        },
+        {
+          q:'Apakah maksud simpulan bahasa "buah tangan"?',
+          opts:['A. Tangan yang kuat','B. Buah-buahan untuk tetamu','C. Hadiah atau oleh-oleh','D. Tangan yang rajin bekerja'],
+          ans:2,
+          tip:'📚 buah tangan = 手信 / 伴手礼 ✔\n= 带给别人的礼物或纪念品\n\n联想：buah=果实，tangan=手\n"手里带来的果实"→ 礼物！'
+        },
+        {
+          q:'Apakah maksud simpulan bahasa "makan angin"?',
+          opts:['A. Makan dengan tergesa-gesa','B. Pergi bersiar-siar atau bercuti','C. Marah dengan seseorang','D. Tiada selera makan'],
+          ans:1,
+          tip:'📚 makan angin = 出去散心 / 度假 ✔\n= 外出游玩、透气\n\n联想：makan=吃，angin=风\n"吃风"→ 出去呼吸新鲜空气！'
+        },
+      ]
+    },
+    {
+      id:3, name:'STAGE 3 · TATABAHASA', bgTop:'#080820', bgBot:'#1a1060',
+      pool:[
+        {
+          q:'Apakah maksud kata "kepala" dalam ayat:\n"Kepala sekolah itu sangat tegas."',
+          opts:['A. Bahagian atas badan','B. Pemimpin atau ketua','C. Orang yang bijak','D. Orang yang terkenal'],
+          ans:1,
+          tip:'📚 kepala = 多义词（kata banyak makna）\n① kepala badan = 头部\n② kepala sekolah = 校长 ✔\n③ kepala surat = 信头\n\n技巧：看上下文判断意思！'
+        },
+        {
+          q:'Pilih kata sendi nama yang betul:\n"Ibu pergi ___ pasar setiap pagi."',
+          opts:['A. di','B. ke','C. dari','D. pada'],
+          ans:1,
+          tip:'📚 kata sendi nama 用法：\n● ke = 去（方向）→ pergi ke pasar ✔\n● di = 在（位置）→ duduk di pasar\n● dari = 从（出发点）→ balik dari pasar\n● pada = 于（时间）→ pada waktu pagi\n\n口诀：去哪里用 ke，在哪里用 di！'
+        },
+        {
+          q:'Kata hubung "tetapi" menunjukkan hubungan...',
+          opts:['A. Sebab-musabab','B. Syarat','C. Pertentangan','D. Pilihan'],
+          ans:2,
+          tip:'📚 kata hubung 分类：\n● tetapi/namun = 转折（但是）✔\n● kerana/sebab = 因果（因为）\n● jika/sekiranya = 条件（如果）\n● atau = 选择（或者）\n\n口诀：tetapi = 但是 = 前后意思相反！'
+        },
+        {
+          q:'Ayat "Buku itu dibeli oleh Amir"\nialah contoh ayat...',
+          opts:['A. Aktif','B. Pasif','C. Tanya','D. Perintah'],
+          ans:1,
+          tip:'📚 Ayat Aktif vs Pasif:\n● Aktif：主语做动作\n  → Amir membeli buku itu\n● Pasif：主语接受动作（被动）\n  → Buku itu dibeli oleh Amir ✔\n\n口诀：di- 开头的动词 = 被动态！'
+        },
+        {
+          q:'Pilih kata ganti nama diri yang paling\nsopan untuk digunakan kepada guru:\n"___ sudah makan?"',
+          opts:['A. Kamu','B. Engkau','C. Awak','D. Dia'],
+          ans:2,
+          tip:'📚 Kata Ganti Nama Diri 礼貌等级：\n● awak = 您（有礼貌，常用）✔\n● kamu = 你（同辈之间）\n● engkau = 你（亲密或文学）\n● nama diri = 最尊敬（Encik/Cikgu）\n\n对长辈说话，用 awak 最礼貌！'
+        },
+      ]
+    },
+  ],
+};
+
+// ════════════════════════════════════════════════════════════════
+//  SECTION 1 — Canvas
+// ════════════════════════════════════════════════════════════════
+const canvas = document.getElementById('canvas');
+const ctx    = canvas.getContext('2d');
+const CW = canvas.width, CH = canvas.height, GY = CH - 44;
+
+// ════════════════════════════════════════════════════════════════
+//  SECTION 2 — LocalStorage 持久化
+// ════════════════════════════════════════════════════════════════
+const LS_BEST = 'sbbuasa_best';
+const LS_BANK = 'sbbuasa_bank';
+const _loadInt = k => parseInt(localStorage.getItem(k)||'0',10);
+const _saveInt = (k,v) => localStorage.setItem(k,String(v));
+
+let bestScore = _loadInt(LS_BEST);
+let bankCoins = _loadInt(LS_BANK);
+
+// ════════════════════════════════════════════════════════════════
+//  SECTION 3 — 音频系统
+// ════════════════════════════════════════════════════════════════
+const bgm = new Audio();
+bgm.loop=true; bgm.volume=0.38; bgm.src='mario_bgm.mp3';
+bgm._fallback=false;
+bgm.onerror=function(){ if(!bgm._fallback){ bgm._fallback=true; bgm.src='https://archive.org/download/SuperMarioBros.Revisited/01-overworld.mp3'; if(_audioUnlocked) bgm.play().catch(()=>{}); } };
+
+let _audioUnlocked=false;
+function unlockAudioCtx(){ if(_audioUnlocked) return; _audioUnlocked=true; bgm.play().catch(()=>{}); }
+
+let _ac=null;
+function getAC(){ if(!_ac) _ac=new (window.AudioContext||window.webkitAudioContext)(); return _ac; }
+
+const sfxCoin    = ()=>{ const ac=getAC(),t=ac.currentTime; [523,659,784].forEach((f,i)=>{ const o=ac.createOscillator(),g=ac.createGain(); o.type='square'; o.frequency.value=f; g.gain.setValueAtTime(.28,t+i*.07); g.gain.exponentialRampToValueAtTime(.001,t+i*.07+.09); o.connect(g); g.connect(ac.destination); o.start(t+i*.07); o.stop(t+i*.07+.11); }); };
+const sfxHurt    = ()=>{ const ac=getAC(),t=ac.currentTime; [200,150,100].forEach((f,i)=>{ const o=ac.createOscillator(),g=ac.createGain(); o.type='sawtooth'; o.frequency.value=f; g.gain.setValueAtTime(.34,t+i*.09); g.gain.exponentialRampToValueAtTime(.001,t+i*.09+.1); o.connect(g); g.connect(ac.destination); o.start(t+i*.09); o.stop(t+i*.09+.12); }); };
+const sfxJump    = ()=>{ const ac=getAC(),t=ac.currentTime; const o=ac.createOscillator(),g=ac.createGain(); o.type='square'; o.frequency.setValueAtTime(280,t); o.frequency.exponentialRampToValueAtTime(580,t+.13); g.gain.setValueAtTime(.18,t); g.gain.exponentialRampToValueAtTime(.001,t+.18); o.connect(g); g.connect(ac.destination); o.start(t); o.stop(t+.2); };
+const sfxVictory = ()=>{ const ac=getAC(),t=ac.currentTime; [262,330,392,523,659,784,1047].forEach((f,i)=>{ const o=ac.createOscillator(),g=ac.createGain(); o.type='square'; o.frequency.value=f; g.gain.setValueAtTime(.20,t+i*.10); g.gain.exponentialRampToValueAtTime(.001,t+i*.10+.09); o.connect(g); g.connect(ac.destination); o.start(t+i*.10); o.stop(t+i*.10+.12); }); };
+const sfxShield  = ()=>{ const ac=getAC(),t=ac.currentTime; [500,620,440].forEach((f,i)=>{ const o=ac.createOscillator(),g=ac.createGain(); o.type='triangle'; o.frequency.value=f; g.gain.setValueAtTime(.22,t+i*.09); g.gain.exponentialRampToValueAtTime(.001,t+i*.09+.13); o.connect(g); g.connect(ac.destination); o.start(t+i*.09); o.stop(t+i*.09+.15); }); };
+const sfxBuy     = ()=>{ const ac=getAC(),t=ac.currentTime; [440,550,660].forEach((f,i)=>{ const o=ac.createOscillator(),g=ac.createGain(); o.type='square'; o.frequency.value=f; g.gain.setValueAtTime(.18,t+i*.06); g.gain.exponentialRampToValueAtTime(.001,t+i*.06+.08); o.connect(g); g.connect(ac.destination); o.start(t+i*.06); o.stop(t+i*.06+.10); }); };
+
+// ════════════════════════════════════════════════════════════════
+//  SECTION 4 — 游戏状态
+// ════════════════════════════════════════════════════════════════
+let score=0, coins=0, lives=3, startLives=3;
+let paused=false, gameOver=false, won=false, gameStarted=false;
+let currentStage=1, isNewRecord=false;
+let hasBonusLife=false, hasShield=false, shieldActive=false;
+
+// 动态题库：每局随机选出的题目
+let sessionQuestions=[];
+// 错题记录
+let wrongAnswers=[];
+// 粒子系统
+let particles=[];
+let screenShake=0;
+
+// ════════════════════════════════════════════════════════════════
+//  SECTION 5 — 动态题库随机抽取
+// ════════════════════════════════════════════════════════════════
+function pickSessionQuestions(){
+  sessionQuestions = UASA_GAME_CONFIG.stages.map(stage=>{
+    const pool=[...stage.pool];
+    for(let i=pool.length-1;i>0;i--){
+      const j=Math.floor(Math.random()*(i+1));
+      [pool[i],pool[j]]=[pool[j],pool[i]];
+    }
+    return pool.slice(0,3);
+  });
+}
+
+// ════════════════════════════════════════════════════════════════
+//  SECTION 6 — 商城 & 排行榜 UI
+// ════════════════════════════════════════════════════════════════
+function refreshOverlayUI(){
+  document.getElementById('overlay-best').textContent=bestScore;
+  document.getElementById('overlay-bank').textContent=bankCoins;
+  document.getElementById('shop-bal').textContent=bankCoins;
+  refreshShopBtns();
+}
+
+function refreshShopBtns(){
+  const btnL=document.getElementById('btn-life');
+  const btnS=document.getElementById('btn-shield');
+  const itemL=document.getElementById('item-life');
+  const itemS=document.getElementById('item-shield');
+  if(hasBonusLife){
+    btnL.textContent='✔ Dibeli'; btnL.className='shop-btn bought'; btnL.disabled=true;
+    itemL.classList.add('purchased');
+  } else {
+    btnL.textContent='Beli · 5 🪙'; btnL.className='shop-btn';
+    btnL.disabled=(bankCoins<5); itemL.classList.remove('purchased');
+  }
+  if(hasShield){
+    btnS.textContent='✔ Dibeli'; btnS.className='shop-btn bought'; btnS.disabled=true;
+    itemS.classList.add('purchased');
+  } else {
+    btnS.textContent='Beli · 8 🪙'; btnS.className='shop-btn';
+    btnS.disabled=(bankCoins<8); itemS.classList.remove('purchased');
+  }
+}
+
+function buyItem(type){
+  unlockAudioCtx();
+  if(type==='life'){
+    if(hasBonusLife||bankCoins<5) return;
+    hasBonusLife=true; bankCoins-=5; _saveInt(LS_BANK,bankCoins); sfxBuy();
+  } else if(type==='shield'){
+    if(hasShield||bankCoins<8) return;
+    hasShield=true; bankCoins-=8; _saveInt(LS_BANK,bankCoins); sfxBuy();
+  }
+  refreshOverlayUI();
+}
+
+// ════════════════════════════════════════════════════════════════
+//  SECTION 7 — 游戏启动
+// ════════════════════════════════════════════════════════════════
+function startGame(){
+  if(gameStarted) return;
+  gameStarted=true;
+  pickSessionQuestions();
+  unlockAudioCtx();
+  document.getElementById('start-overlay').classList.add('hidden');
+  startLives=hasBonusLife?4:3;
+  lives=startLives;
+  shieldActive=hasShield;
+  updateHUD();
+}
+
+// ════════════════════════════════════════════════════════════════
+//  SECTION 8 — 物理常量与玩家
+// ════════════════════════════════════════════════════════════════
+const GRAV=0.52, J_VEL=-13.0, M_ACC=0.90, M_FRIC=0.80, M_MAXVX=5.5;
+const PU=3, M_W=12*PU, M_H=14*PU;
+
+const player={
+  x:80, y:GY-M_H, vx:0, vy:0,
+  onGround:false, facingRight:true,
+  bigTimer:0, invTimer:0, runFrame:0, runTick:0
+};
+let camX=0;
+
+// ════════════════════════════════════════════════════════════════
+//  SECTION 9 — 关卡地图
+// ════════════════════════════════════════════════════════════════
+const WORLD_W=4200;
+const STAGE2_X=1350, STAGE3_X=2700;
+
+const staticPlats=[
+  {x:280,y:GY-90,w:70,h:14},{x:400,y:GY-60,w:60,h:14},
+  {x:920,y:GY-80,w:80,h:14},{x:1040,y:GY-55,w:60,h:14},
+  {x:1820,y:GY-85,w:75,h:14},{x:1960,y:GY-60,w:70,h:14},
+  {x:2920,y:GY-90,w:80,h:14},{x:3060,y:GY-65,w:70,h:14},
+];
+
+const qBlocks=[
+  {stage:1,qIdx:0,x:340, y:GY-180,w:40,h:40,hit:false,answered:false,wasCorrect:false},
+  {stage:1,qIdx:1,x:640, y:GY-180,w:40,h:40,hit:false,answered:false,wasCorrect:false},
+  {stage:1,qIdx:2,x:940, y:GY-180,w:40,h:40,hit:false,answered:false,wasCorrect:false},
+  {stage:2,qIdx:0,x:1540,y:GY-180,w:40,h:40,hit:false,answered:false,wasCorrect:false},
+  {stage:2,qIdx:1,x:1840,y:GY-180,w:40,h:40,hit:false,answered:false,wasCorrect:false},
+  {stage:2,qIdx:2,x:2140,y:GY-180,w:40,h:40,hit:false,answered:false,wasCorrect:false},
+  {stage:3,qIdx:0,x:2880,y:GY-180,w:40,h:40,hit:false,answered:false,wasCorrect:false},
+  {stage:3,qIdx:1,x:3180,y:GY-180,w:40,h:40,hit:false,answered:false,wasCorrect:false},
+  {stage:3,qIdx:2,x:3480,y:GY-180,w:40,h:40,hit:false,answered:false,wasCorrect:false},
+];
+
+function buildDecos(){
+  const d=[];
+  [190,700,1090,1780,2100,2820,3080].forEach(px=>d.push({type:'pipe',x:px,y:GY-64,w:40,h:64}));
+  for(let i=0;i<24;i++) d.push({type:'cloud',x:50+i*175+(i*37)%55,y:22+(i*29)%72});
+  [120,580,1300,2200,3000].forEach(hx=>d.push({type:'hill',x:hx,y:GY}));
+  return d;
+}
+const decos=buildDecos();
+
+// ════════════════════════════════════════════════════════════════
+//  SECTION 10 — 键盘 & 点击输入
+// ════════════════════════════════════════════════════════════════
+const keys={};
+document.addEventListener('keydown',e=>{
+  if(!gameStarted){ if(e.target&&e.target.tagName==='BUTTON') return; startGame(); return; }
+  if(keys[e.key]) return; keys[e.key]=true;
+  if(e.key===' ') e.preventDefault();
+  if(!paused&&!gameOver&&(e.key==='ArrowUp'||e.key===' '||e.key==='w'||e.key==='W')&&player.onGround){
+    player.vy=J_VEL; player.onGround=false; sfxJump();
+  }
+});
+document.addEventListener('keyup',e=>{ keys[e.key]=false; });
+document.getElementById('start-overlay').addEventListener('click',e=>{
+  if(e.target.closest&&e.target.closest('#shop-panel')) return;
+  startGame();
+});
+canvas.addEventListener('click',()=>{ if(!gameStarted) startGame(); });
+
+// ════════════════════════════════════════════════════════════════
+//  SECTION 11 — 物理更新
+// ════════════════════════════════════════════════════════════════
+function updatePhysics(){
+  if(!gameStarted||paused||gameOver) return;
+
+  if(keys['ArrowLeft']||keys['a']||keys['A']){ player.vx-=M_ACC; player.facingRight=false; }
+  if(keys['ArrowRight']||keys['d']||keys['D']){ player.vx+=M_ACC; player.facingRight=true; }
+  player.vx=Math.max(-M_MAXVX,Math.min(M_MAXVX,player.vx))*M_FRIC;
+  if(Math.abs(player.vx)<0.06) player.vx=0;
+
+  player.vy+=GRAV; player.x+=player.vx; player.y+=player.vy;
+  if(player.x-camX<8){ player.x=camX+8; player.vx=0; }
+
+  player.onGround=false;
+  if(player.y+M_H>=GY){ player.y=GY-M_H; player.vy=0; player.onGround=true; }
+  staticPlats.forEach(tryLandOn);
+
+  qBlocks.forEach(b=>{
+    if(player.x+M_W>b.x+2&&player.x<b.x+b.w-2&&
+       player.y+M_H>=b.y&&player.y+M_H<=b.y+b.h+12&&player.vy>=0){
+      player.y=b.y-M_H; player.vy=0; player.onGround=true;
+    }
+    if(!b.hit&&player.vy<0&&
+       player.x+M_W>b.x+2&&player.x<b.x+b.w-2&&
+       player.y<=b.y+b.h&&player.y+M_H>=b.y){
+      b.hit=true; player.vy=3; player.y=b.y+b.h+1;
+      openQuiz(b);
+    }
+  });
+
+  camX+=(player.x-CW*0.33-camX)*0.11;
+  camX=Math.max(0,camX);
+
+  if(player.bigTimer>0) player.bigTimer--;
+  if(player.invTimer>0) player.invTimer--;
+
+  if(Math.abs(player.vx)>0.1){
+    if(++player.runTick>7){ player.runTick=0; player.runFrame=(player.runFrame+1)%3; }
+  } else { player.runFrame=0; player.runTick=0; }
+
+  if(player.y>CH+120){
+    lives=Math.max(0,lives-1); updateHUD(); sfxHurt();
+    player.x=camX+100; player.y=GY-M_H; player.vx=0; player.vy=0;
+    if(lives<=0) triggerGameOver();
+  }
+
+  if(player.x>=WORLD_W-130&&!gameOver&&!won) triggerVictory();
+
+  const ns=player.x>=STAGE3_X?3:player.x>=STAGE2_X?2:1;
+  if(ns!==currentStage){
+    currentStage=ns;
+    document.getElementById('hud-center').textContent=UASA_GAME_CONFIG.stages[ns-1].name;
+  }
+}
+
+function tryLandOn(p){
+  if(player.x+M_W>p.x+2&&player.x<p.x+p.w-2&&
+     player.y+M_H>=p.y&&player.y+M_H<=p.y+p.h+12&&player.vy>=0){
+    player.y=p.y-M_H; player.vy=0; player.onGround=true;
+  }
+}
+
+// ════════════════════════════════════════════════════════════════
+//  SECTION 12 — 粒子系统（护盾破碎特效）
+// ════════════════════════════════════════════════════════════════
+function spawnShieldBurst(sx,sy){
+  screenShake=11;
+  for(let i=0;i<26;i++){
+    const angle=(Math.PI*2/26)*i+(Math.random()-0.5)*0.35;
+    const speed=1.6+Math.random()*4.2;
+    particles.push({
+      x:sx, y:sy,
+      vx:Math.cos(angle)*speed,
+      vy:Math.sin(angle)*speed-1.8,
+      life:1.0,
+      decay:0.020+Math.random()*0.018,
+      r:2+Math.random()*5
+    });
+  }
+}
+
+function updateParticles(){
+  particles=particles.filter(p=>{
+    p.x+=p.vx; p.y+=p.vy;
+    p.vy+=0.14; p.vx*=0.96;
+    p.life-=p.decay;
+    return p.life>0;
+  });
+  if(screenShake>0.25) screenShake*=0.79; else screenShake=0;
+}
+
+function drawParticles(){
+  particles.forEach(p=>{
+    ctx.save();
+    ctx.globalAlpha=Math.max(0,p.life*0.92);
+    const gr=ctx.createRadialGradient(p.x,p.y,0,p.x,p.y,p.r);
+    gr.addColorStop(0,'rgba(220,245,255,1)');
+    gr.addColorStop(0.45,'rgba(100,200,255,0.85)');
+    gr.addColorStop(1,'rgba(61,155,233,0)');
+    ctx.fillStyle=gr;
+    ctx.beginPath();
+    ctx.arc(p.x,p.y,p.r,0,Math.PI*2);
+    ctx.fill();
+    ctx.restore();
+  });
+}
+
+// ════════════════════════════════════════════════════════════════
+//  SECTION 13 — 答题弹窗逻辑（随机题 + 护盾判定 + 错题记录）
+// ════════════════════════════════════════════════════════════════
+let activeBlock=null;
+
+function openQuiz(block){
+  activeBlock=block; paused=true; bgm.volume=0.07;
+  const cfg=UASA_GAME_CONFIG.stages[block.stage-1];
+  const q=sessionQuestions[block.stage-1][block.qIdx];
+  document.getElementById('quiz-stage-label').textContent=cfg.name;
+  document.getElementById('quiz-score-disp').textContent='⭐ '+score;
+  document.getElementById('quiz-question').textContent=q.q;
+  document.querySelectorAll('.qopt').forEach((btn,i)=>{
+    btn.textContent=q.opts[i]; btn.className='qopt'; btn.disabled=false;
+    btn.onclick=()=>handleAnswer(i);
+  });
+  document.getElementById('quiz-feedback').className='hidden';
+  document.getElementById('quiz-modal').classList.remove('hidden');
+}
+
+function handleAnswer(idx){
+  if(!activeBlock) return;
+  const q=sessionQuestions[activeBlock.stage-1][activeBlock.qIdx];
+  const ok=idx===q.ans;
+
+  document.querySelectorAll('.qopt').forEach((btn,i)=>{
+    btn.disabled=true;
+    if(i===q.ans)    btn.classList.add('is-correct');
+    if(i===idx&&!ok) btn.classList.add('is-wrong');
+  });
+
+  activeBlock.answered=true; activeBlock.wasCorrect=ok;
+
+  if(ok){
+    sfxCoin(); score+=10; coins+=1; player.bigTimer=180; updateHUD();
+    showFeedback('correct','✔ Tahniah! Jawapan Betul! +10 ⭐',q.tip);
+  } else if(shieldActive){
+    wrongAnswers.push({q:q.q,yourAns:q.opts[idx],correctAns:q.opts[q.ans],tip:q.tip,shielded:true});
+    shieldActive=false; sfxShield(); player.invTimer=60; updateHUD();
+    spawnShieldBurst(player.x-camX+M_W/2, player.y+M_H/2);
+    showFeedback('shield','🛡️ Perisai melindungi kamu! Nyawa selamat.',q.tip);
+  } else {
+    wrongAnswers.push({q:q.q,yourAns:q.opts[idx],correctAns:q.opts[q.ans],tip:q.tip,shielded:false});
+    sfxHurt(); lives=Math.max(0,lives-1); player.invTimer=80; updateHUD();
+    showFeedback('wrong','✘ Ops! Jawapan Salah!',q.tip);
+    if(lives<=0){ setTimeout(()=>{ closeQuiz(); triggerGameOver(); },1200); return; }
+  }
+}
+
+function showFeedback(type,banner,tip){
+  const fb=document.getElementById('quiz-feedback');
+  fb.className=type==='correct'?'fb-correct':type==='shield'?'fb-shield':'fb-wrong';
+  document.getElementById('feedback-banner').textContent=banner;
+  document.getElementById('feedback-tip').textContent=tip;
+  document.getElementById('feedback-continue').onclick=closeQuiz;
+}
+
+function closeQuiz(){
+  document.getElementById('quiz-modal').classList.add('hidden');
+  paused=false; bgm.volume=0.38; activeBlock=null;
+}
+
+// ════════════════════════════════════════════════════════════════
+//  SECTION 14 — 错题报告
+// ════════════════════════════════════════════════════════════════
+function renderReport(){
+  const list=document.getElementById('report-list');
+  if(wrongAnswers.length===0){
+    list.innerHTML='<div class="no-error">🌟 Tahniah! Tiada Kesilapan!<br><span>全对无错，你是 UASA 语文高手！</span></div>';
+    return;
+  }
+  list.innerHTML=wrongAnswers.map((w,i)=>`
+    <div class="report-item">
+      <div class="report-num">错题 ${i+1}${w.shielded?' <span class="shield-badge">🛡️ 护盾吸收</span>':''}</div>
+      <div class="report-q">${w.q.replace(/\n/g,'<br>')}</div>
+      <div class="report-wrong">✘ 你的答案：<span>${w.yourAns}</span></div>
+      <div class="report-correct">✔ 正确答案：<span>${w.correctAns}</span></div>
+      <div class="report-tip">${w.tip.replace(/\n/g,'<br>')}</div>
+    </div>
+  `).join('');
+}
+
+function openReport(){
+  renderReport();
+  document.getElementById('report-modal').classList.remove('hidden');
+}
+
+function closeReport(){
+  document.getElementById('report-modal').classList.add('hidden');
+}
+
+// ════════════════════════════════════════════════════════════════
+//  SECTION 15 — HUD、存档、结局
+// ════════════════════════════════════════════════════════════════
+function updateHUD(){
+  document.getElementById('score-ui').textContent=score;
+  document.getElementById('coins-ui').textContent=coins;
+  document.getElementById('lives-ui').textContent=
+    '❤️'.repeat(Math.max(0,lives))+'🖤'.repeat(Math.max(0,startLives-lives));
+  document.getElementById('shield-ui').textContent=shieldActive?' 🛡️':'';
+  document.getElementById('quiz-score-disp').textContent='⭐ '+score;
+}
+
+function sessionEnd(){
+  bankCoins+=coins; _saveInt(LS_BANK,bankCoins);
+  if(score>bestScore){ bestScore=score; _saveInt(LS_BEST,bestScore); isNewRecord=true; }
+  document.getElementById('end-btns').classList.remove('hidden');
+}
+
+function triggerGameOver(){
+  if(gameOver) return;
+  gameOver=true;
+  document.getElementById('quiz-modal').classList.add('hidden');
+  sessionEnd();
+}
+
+function triggerVictory(){
+  if(won) return;
+  won=true; sfxVictory(); sessionEnd();
+}
+
+// ════════════════════════════════════════════════════════════════
+//  SECTION 16 — 绘图系统
+// ════════════════════════════════════════════════════════════════
+function lerpColor(c1,c2,t){
+  const h=s=>parseInt(s,16);
+  const r1=h(c1.slice(1,3)),g1=h(c1.slice(3,5)),b1=h(c1.slice(5,7));
+  const r2=h(c2.slice(1,3)),g2=h(c2.slice(3,5)),b2=h(c2.slice(5,7));
+  const hex=v=>Math.round(v).toString(16).padStart(2,'0');
+  return '#'+hex(r1+(r2-r1)*t)+hex(g1+(g2-g1)*t)+hex(b1+(b2-b1)*t);
+}
+
+function getSky(){
+  const T=[{t:'#3d6fdb',b:'#a4d0f0'},{t:'#6a1a8a',b:'#e8805a'},{t:'#080820',b:'#1a1060'}];
+  const W=250;
+  if(player.x<STAGE2_X-W) return T[0];
+  if(player.x>STAGE2_X+W&&player.x<STAGE3_X-W) return T[1];
+  if(player.x>STAGE3_X+W) return T[2];
+  if(player.x>=STAGE2_X-W&&player.x<=STAGE2_X+W){
+    const f=Math.max(0,Math.min(1,(player.x-(STAGE2_X-W))/(W*2)));
+    return {t:lerpColor(T[0].t,T[1].t,f),b:lerpColor(T[0].b,T[1].b,f)};
+  }
+  const f=Math.max(0,Math.min(1,(player.x-(STAGE3_X-W))/(W*2)));
+  return {t:lerpColor(T[1].t,T[2].t,f),b:lerpColor(T[1].b,T[2].b,f)};
+}
+
+function rrect(x,y,w,h,r){
+  ctx.beginPath(); ctx.moveTo(x+r,y); ctx.lineTo(x+w-r,y);
+  ctx.quadraticCurveTo(x+w,y,x+w,y+r); ctx.lineTo(x+w,y+h-r);
+  ctx.quadraticCurveTo(x+w,y+h,x+w-r,y+h); ctx.lineTo(x+r,y+h);
+  ctx.quadraticCurveTo(x,y+h,x,y+h-r); ctx.lineTo(x,y+r);
+  ctx.quadraticCurveTo(x,y,x+r,y); ctx.closePath(); ctx.fill();
+}
+
+// 护盾极光保护罩（在马里奥身后绘制，世界坐标）
+function drawShieldAura(px,py){
+  const cx=px+M_W/2, cy=py+M_H/2;
+  const r=M_W*0.92;
+  const pulse=0.58+0.42*Math.sin(Date.now()/210);
+  ctx.save();
+  const gr=ctx.createRadialGradient(cx,cy,r-10,cx,cy,r+8);
+  gr.addColorStop(0,`rgba(120,210,255,${0.52*pulse})`);
+  gr.addColorStop(0.5,`rgba(61,155,233,${0.28*pulse})`);
+  gr.addColorStop(1,'rgba(20,60,160,0)');
+  ctx.fillStyle=gr;
+  ctx.beginPath(); ctx.arc(cx,cy,r+8,0,Math.PI*2); ctx.fill();
+  ctx.beginPath(); ctx.arc(cx,cy,r,0,Math.PI*2);
+  ctx.strokeStyle=`rgba(180,240,255,${0.82*pulse})`;
+  ctx.lineWidth=2.5; ctx.stroke();
+  ctx.beginPath(); ctx.arc(cx,cy,r+4,0,Math.PI*2);
+  ctx.strokeStyle=`rgba(80,180,255,${0.30*pulse})`;
+  ctx.lineWidth=5; ctx.stroke();
+  ctx.restore();
+}
+
+function drawMario(){
+  if(player.invTimer>0&&Math.floor(player.invTimer/5)%2===0) return;
+  const big=player.bigTimer>0, S=big?PU+0.7:PU;
+  const px=Math.round(player.x), py=Math.round(player.y)-(big?8:0);
+
+  if(shieldActive) drawShieldAura(px,py);
+
+  const RED='#cc2200',BLUE='#2255cc',SKIN='#F4A35A',BROWN='#7a3b10',SHOE='#5a2e00';
+  ctx.save();
+  if(!player.facingRight){ const cx=px+M_W/2; ctx.translate(cx,0); ctx.scale(-1,1); ctx.translate(-cx,0); }
+  ctx.fillStyle='rgba(0,0,0,.18)'; ctx.fillRect(px+4,py+M_H+2,M_W-8,5);
+  ctx.fillStyle=RED; ctx.fillRect(px+3*S,py,6*S,S); ctx.fillRect(px+2*S,py+S,8*S,S);
+  ctx.fillStyle='rgba(255,255,255,.18)'; ctx.fillRect(px+3*S,py,3*S,S);
+  ctx.fillStyle=BROWN; ctx.fillRect(px+2*S,py+2*S,S,S); ctx.fillRect(px+9*S,py+2*S,S,S);
+  ctx.fillStyle=SKIN; ctx.fillRect(px+2*S,py+2*S,8*S,3*S);
+  ctx.fillStyle='#111'; ctx.fillRect(px+4*S,py+2*S,S,S); ctx.fillRect(px+7*S,py+2*S,S,S);
+  ctx.fillStyle='#d0803a'; ctx.fillRect(px+5*S,py+3*S,2*S,S);
+  ctx.fillStyle=BROWN; ctx.fillRect(px+3*S,py+4*S,6*S,S);
+  ctx.fillStyle=RED; ctx.fillRect(px+S,py+5*S,10*S,2*S);
+  ctx.fillStyle=SKIN; ctx.fillRect(px,py+6*S,S,S); ctx.fillRect(px+11*S,py+6*S,S,S);
+  ctx.fillStyle=BLUE; ctx.fillRect(px+2*S,py+7*S,8*S,3*S);
+  ctx.fillStyle='#ffd700'; ctx.fillRect(px+4*S,py+6*S,S,S); ctx.fillRect(px+7*S,py+6*S,S,S);
+  ctx.fillStyle=BLUE; ctx.fillRect(px+2*S,py+10*S,3*S,2*S); ctx.fillRect(px+7*S,py+10*S,3*S,2*S);
+  ctx.fillStyle=SHOE; ctx.fillRect(px+S,py+12*S,4*S,S); ctx.fillRect(px+7*S,py+12*S,4*S,S);
+  ctx.restore();
+}
+
+function drawGround(){
+  ctx.fillStyle='#8B5E3C'; ctx.fillRect(0,GY,WORLD_W,44);
+  ctx.fillStyle='#3aad3a'; ctx.fillRect(0,GY,WORLD_W,9);
+  ctx.fillStyle='#6b4226';
+  for(let x=0;x<WORLD_W;x+=32) ctx.fillRect(x,GY+10,1,34);
+  for(let y=GY+10;y<GY+44;y+=14) ctx.fillRect(0,y,WORLD_W,1);
+}
+
+function drawStaticPlats(){
+  staticPlats.forEach(p=>{
+    ctx.fillStyle='#a06820'; ctx.fillRect(p.x+2,p.y+2,p.w,p.h);
+    ctx.fillStyle='#c0873b'; ctx.fillRect(p.x,p.y,p.w,p.h);
+    ctx.fillStyle='#d4a84a'; ctx.fillRect(p.x,p.y,p.w,4);
+    ctx.fillStyle='#8a5010';
+    for(let i=0;i<p.w;i+=16) ctx.fillRect(p.x+i,p.y+4,2,p.h-4);
+  });
+}
+
+function drawDecos(){
+  decos.forEach(d=>{
+    if(d.type==='cloud'){
+      ctx.fillStyle='rgba(255,255,255,.9)'; rrect(d.x,d.y,64,24,12); rrect(d.x+12,d.y-16,40,26,12);
+    } else if(d.type==='pipe'){
+      ctx.fillStyle='#218a4a'; ctx.fillRect(d.x+5,d.y+20,d.w-10,d.h-20);
+      ctx.fillStyle='#2ecc71'; ctx.fillRect(d.x,d.y,d.w,20);
+      ctx.fillStyle='#58d68d'; ctx.fillRect(d.x+6,d.y,7,20);
+      ctx.strokeStyle='#1a7a40'; ctx.lineWidth=2;
+      ctx.strokeRect(d.x,d.y,d.w,20); ctx.strokeRect(d.x+5,d.y+20,d.w-10,d.h-20);
+    } else if(d.type==='hill'){
+      ctx.fillStyle='#2da642'; ctx.beginPath(); ctx.arc(d.x,d.y,72,Math.PI,0); ctx.fill();
+      ctx.fillStyle='#38c754'; ctx.beginPath(); ctx.arc(d.x-44,d.y,44,Math.PI,0); ctx.fill();
+    }
+  });
+}
+
+function drawQBlocks(){
+  qBlocks.forEach(b=>{
+    if(b.answered){
+      ctx.fillStyle=b.wasCorrect?'#0e3a1a':'#3a0e0e';
+      ctx.fillRect(b.x,b.y,b.w,b.h);
+      ctx.strokeStyle=b.wasCorrect?'#27ae60':'#c0392b';
+      ctx.lineWidth=2.5; ctx.strokeRect(b.x,b.y,b.w,b.h);
+      ctx.fillStyle=b.wasCorrect?'#2ecc71':'#e74c3c';
+      ctx.font='bold 22px sans-serif'; ctx.textAlign='center'; ctx.textBaseline='middle';
+      ctx.fillText(b.wasCorrect?'✔':'✘',b.x+b.w/2,b.y+b.h/2);
+    } else if(b.hit){
+      ctx.fillStyle='#7a5010'; ctx.fillRect(b.x,b.y,b.w,b.h);
+      ctx.strokeStyle='#a06820'; ctx.lineWidth=2; ctx.strokeRect(b.x,b.y,b.w,b.h);
+    } else {
+      ctx.fillStyle='#8a5010'; ctx.fillRect(b.x+2,b.y+2,b.w,b.h);
+      ctx.fillStyle='#f1c40f'; ctx.fillRect(b.x,b.y,b.w,b.h);
+      ctx.fillStyle='rgba(255,255,255,.25)'; ctx.fillRect(b.x,b.y,b.w,4); ctx.fillRect(b.x,b.y,4,b.h);
+      ctx.strokeStyle='#8a5010'; ctx.lineWidth=2; ctx.strokeRect(b.x,b.y,b.w,b.h);
+      ctx.fillStyle='#3a2000'; ctx.font='bold 26px Courier New'; ctx.textAlign='center'; ctx.textBaseline='middle';
+      ctx.fillText('?',b.x+b.w/2,b.y+b.h/2+1);
+    }
+  });
+  ctx.textBaseline='alphabetic';
+}
+
+function drawStageDividers(){
+  [STAGE2_X,STAGE3_X].forEach((bx,i)=>{
+    ctx.fillStyle='rgba(255,215,0,.12)'; ctx.fillRect(bx,0,4,CH);
+    ctx.fillStyle='#ffd70099'; ctx.font='bold 9px Courier New'; ctx.textAlign='center';
+    ctx.fillText(i===0?'Stage 2 ▶':'Stage 3 ▶',bx,16);
+  });
+}
+
+function drawFinishFlag(){
+  const fx=WORLD_W-120;
+  ctx.fillStyle='#aaa'; ctx.fillRect(fx,GY-170,6,170);
+  ctx.fillStyle='#e74c3c';
+  ctx.beginPath(); ctx.moveTo(fx+6,GY-170); ctx.lineTo(fx+50,GY-148); ctx.lineTo(fx+6,GY-126); ctx.fill();
+  ctx.fillStyle='#fff'; ctx.font='bold 10px Courier New'; ctx.textAlign='center';
+  ctx.fillText('TAMAT!',fx+28,GY-145);
+  ctx.fillStyle='#888'; ctx.fillRect(fx-12,GY-5,30,5);
+}
+
+function drawEndScreen(){
+  const now=Date.now();
+  const pulse=0.84+0.16*Math.sin(now/170);
+
+  if(gameOver){
+    ctx.fillStyle='rgba(0,0,0,.72)'; ctx.fillRect(0,0,CW,CH);
+    ctx.fillStyle='#e74c3c'; ctx.font='bold 36px Courier New'; ctx.textAlign='center';
+    ctx.fillText('💀 GAME OVER',CW/2,CH/2-62);
+    ctx.fillStyle='#ffffff22'; ctx.fillRect(CW/2-140,CH/2-48,280,1);
+    ctx.fillStyle='#fff'; ctx.font='bold 15px Courier New'; ctx.textAlign='center';
+    ctx.fillText('Markah Semasa: ⭐ '+score,CW/2,CH/2-30);
+    ctx.fillStyle='#ffd700'; ctx.font='13px Courier New';
+    ctx.fillText('Rekod Terbaik: ⭐ '+bestScore,CW/2,CH/2-6);
+    if(isNewRecord){
+      ctx.save(); ctx.translate(CW/2,CH/2+24); ctx.scale(pulse,pulse);
+      ctx.fillStyle='#ffd700'; ctx.font='bold 17px Courier New'; ctx.textAlign='center';
+      ctx.fillText('🌟  REKOD BAHARU!  🌟',0,0);
+      ctx.restore();
+      ctx.fillStyle='#c8c0e0'; ctx.font='10px Courier New'; ctx.textAlign='center';
+      ctx.fillText('Refresh to retry · 刷新重试',CW/2,CH/2+48);
+    } else {
+      ctx.fillStyle='#aaa'; ctx.font='11px Courier New';
+      ctx.fillText('Refresh to retry · 刷新重试',CW/2,CH/2+22);
+    }
+  }
+
+  if(won){
+    ctx.fillStyle='rgba(0,0,0,.62)'; ctx.fillRect(0,0,CW,CH);
+    ctx.fillStyle='#ffd700'; ctx.font='bold 32px Courier New'; ctx.textAlign='center';
+    ctx.fillText('🏆  Tahniah! Victory!',CW/2,CH/2-68);
+    ctx.fillStyle='#2ecc71'; ctx.font='15px Courier New';
+    ctx.fillText('⭐ '+score+' markah  ·  🪙 '+coins+' syiling',CW/2,CH/2-38);
+    ctx.fillStyle='#ffffff22'; ctx.fillRect(CW/2-150,CH/2-24,300,1);
+    ctx.fillStyle='#ffd700'; ctx.font='13px Courier New';
+    ctx.fillText('Rekod Terbaik: ⭐ '+bestScore,CW/2,CH/2-6);
+    if(isNewRecord){
+      ctx.save(); ctx.translate(CW/2,CH/2+24); ctx.scale(pulse,pulse);
+      ctx.fillStyle='#ffd700'; ctx.font='bold 19px Courier New'; ctx.textAlign='center';
+      ctx.fillText('🌟  REKOD BAHARU!  🌟',0,0);
+      ctx.restore();
+      ctx.fillStyle='#c8c0e0'; ctx.font='10px Courier New'; ctx.textAlign='center';
+      ctx.fillText('Refresh to replay · 刷新重玩',CW/2,CH/2+50);
+    } else {
+      ctx.fillStyle='#aaa'; ctx.font='11px Courier New';
+      ctx.fillText('Refresh to replay · 刷新重玩',CW/2,CH/2+22);
+    }
+  }
+}
+
+function draw(){
+  ctx.clearRect(0,0,CW,CH);
+  const sky=getSky();
+  const g=ctx.createLinearGradient(0,0,0,CH);
+  g.addColorStop(0,sky.t); g.addColorStop(1,sky.b);
+  ctx.fillStyle=g; ctx.fillRect(0,0,CW,CH);
+
+  // 画面震动偏移（护盾破碎时）
+  const sx=screenShake>0.25?(Math.random()-0.5)*screenShake*0.65:0;
+  const sy=screenShake>0.25?(Math.random()-0.5)*screenShake*0.45:0;
+
+  ctx.save();
+  ctx.translate(-Math.round(camX)+sx, sy);
+  drawGround(); drawDecos(); drawStaticPlats();
+  drawStageDividers(); drawQBlocks(); drawFinishFlag(); drawMario();
+  ctx.restore();
+
+  // 粒子在屏幕空间绘制（不受 camX 影响）
+  updateParticles();
+  drawParticles();
+
+  if(gameOver||won) drawEndScreen();
+}
+
+// ════════════════════════════════════════════════════════════════
+//  SECTION 17 — 主游戏循环 & 初始化
+// ════════════════════════════════════════════════════════════════
+function gameLoop(){ updatePhysics(); draw(); requestAnimationFrame(gameLoop); }
+player.y=GY-M_H;
+refreshOverlayUI();
+updateHUD();
+gameLoop();
+</script>
+</body>
+</html>
